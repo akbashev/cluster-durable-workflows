@@ -7,6 +7,8 @@ import Synchronization
 public import VirtualActors
 
 public enum WorkflowRuntimeError: Error, Sendable, Equatable {
+  /// An actor was asked for by an id that names no workflow or schedule of its type.
+  case notOfItsType(id: String, type: String)
   case activityContainerNotRegistered(String)
   case unknownActivityFailure(String)
   case workflowAlreadyRunning
@@ -189,11 +191,8 @@ public struct WorkflowContext: Sendable {
     self.encoder = encoder
   }
 
-  public func getActor<ActorType: VirtualActor>(
-    identifiedBy id: VirtualActorID,
-    dependency: any Sendable & Codable
-  ) async throws -> ActorType {
-    try await self.system.virtualActors.getActor(identifiedBy: id, dependency: dependency)
+  public func getActor<ActorType: VirtualActor>(identifiedBy id: VirtualActorID) async throws -> ActorType {
+    try await self.system.virtualActors.getActor(identifiedBy: id)
   }
 
   @discardableResult
@@ -500,14 +499,6 @@ where WorkflowType.Input == Input, WorkflowType.Output == Output {
   public typealias ActorSystem = ClusterSystem
   public typealias Event = WorkflowEvent
 
-  public struct Dependency: Codable, Sendable {
-    public let workflowID: WorkflowID
-
-    public init(workflowID: WorkflowID) {
-      self.workflowID = workflowID
-    }
-  }
-
   public struct State: Codable, Sendable {
     var status: WorkflowStatus = .idle
     var inputData: Data?
@@ -543,10 +534,14 @@ where WorkflowType.Input == Input, WorkflowType.Output == Output {
     return self.operationSequenceCursor
   }
 
-  public init(actorSystem: ClusterSystem, dependency: Dependency) async throws {
+  /// The workflow `id` names: which workflow it is, its id says.
+  public init(actorSystem: ClusterSystem, id: VirtualActorID) async throws {
+    guard let workflowID = WorkflowPersistenceID.workflowID(in: id.rawValue, of: WorkflowType.name) else {
+      throw WorkflowRuntimeError.notOfItsType(id: id.rawValue, type: WorkflowType.name)
+    }
     self.actorSystem = actorSystem
-    self.persistenceID = WorkflowPersistenceID(workflowType: WorkflowType.name, id: dependency.workflowID)
-    self.workflowID = dependency.workflowID
+    self.persistenceID = WorkflowPersistenceID(workflowType: WorkflowType.name, id: workflowID)
+    self.workflowID = workflowID
 
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]

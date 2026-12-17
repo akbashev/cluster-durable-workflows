@@ -11,6 +11,14 @@ public struct SchedulePersistenceID: Hashable, Codable, Sendable, CustomStringCo
     self.rawValue = "\(workflowType)-schedule-\(scheduleID)"
   }
 
+  /// The id of the schedule of `workflowType` that `rawValue` names: none when it names no schedule
+  /// of that type.
+  public static func scheduleID(in rawValue: String, of workflowType: String) -> ScheduleID? {
+    let prefix = "\(workflowType)-schedule-"
+    guard rawValue.hasPrefix(prefix), rawValue.count > prefix.count else { return nil }
+    return ScheduleID(rawValue: String(rawValue.dropFirst(prefix.count)))
+  }
+
   public var description: String { rawValue }
 }
 
@@ -161,11 +169,6 @@ where WorkflowType.Input == Input {
   public typealias ActorSystem = ClusterSystem
   public typealias Event = WorkflowSchedulerEvent
 
-  public struct Dependency: Codable, Sendable {
-    public let scheduleID: ScheduleID
-    public init(scheduleID: ScheduleID) { self.scheduleID = scheduleID }
-  }
-
   public struct State: Codable, Sendable {
     public var schedule: ScheduledWorkflowRecord?
     public var paused: Bool = false
@@ -178,9 +181,13 @@ where WorkflowType.Input == Input {
   private let decoder: JSONDecoder
   private var timerTask: Task<Void, Never>?
 
-  public init(actorSystem: ClusterSystem, dependency: Dependency) async throws {
+  /// The schedule `id` names: which schedule it is, its id says.
+  public init(actorSystem: ClusterSystem, id: VirtualActorID) async throws {
+    guard let scheduleID = SchedulePersistenceID.scheduleID(in: id.rawValue, of: WorkflowType.name) else {
+      throw WorkflowRuntimeError.notOfItsType(id: id.rawValue, type: WorkflowType.name)
+    }
     self.actorSystem = actorSystem
-    self.scheduleID = dependency.scheduleID
+    self.scheduleID = scheduleID
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
     encoder.userInfo[.actorSystemKey] = actorSystem
@@ -190,10 +197,7 @@ where WorkflowType.Input == Input {
     self.decoder = decoder
     try await actorSystem.journal.register(
       actor: self,
-      with: SchedulePersistenceID(
-        workflowType: WorkflowType.name,
-        scheduleID: dependency.scheduleID
-      ).rawValue
+      with: id.rawValue
     )
     self.rearm()
     for execution in state.executions.values {

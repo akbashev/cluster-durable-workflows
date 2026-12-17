@@ -66,6 +66,14 @@ public struct WorkflowPersistenceID: Hashable, Codable, Sendable, CustomStringCo
     self.rawValue = "\(workflowType)-\(id.rawValue)"
   }
 
+  /// The id of the workflow of `workflowType` that `rawValue` names: none when it names no workflow
+  /// of that type.
+  public static func workflowID(in rawValue: String, of workflowType: String) -> WorkflowID? {
+    let prefix = "\(workflowType)-"
+    guard rawValue.hasPrefix(prefix), rawValue.count > prefix.count else { return nil }
+    return WorkflowID(rawValue: String(rawValue.dropFirst(prefix.count)))
+  }
+
   public var description: String { self.rawValue }
 }
 

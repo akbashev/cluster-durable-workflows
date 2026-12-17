@@ -214,9 +214,6 @@ public actor DurableWorkflowsPlugin: Plugin {
           workflowType: WorkflowType.name,
           scheduleID: id
         ).rawValue
-      ),
-      dependency: WorkflowScheduler<WorkflowType, WorkflowType.Input>.Dependency(
-        scheduleID: id
       )
     )
   }
@@ -332,9 +329,6 @@ public actor DurableWorkflowsPlugin: Plugin {
     try await self.actorSystem.virtualActors.getActor(
       identifiedBy: .init(
         rawValue: WorkflowPersistenceID(workflowType: WorkflowType.name, id: options.id).rawValue
-      ),
-      dependency: WorkflowActor<WorkflowType, WorkflowType.Input, WorkflowType.Output>.Dependency(
-        workflowID: options.id
       )
     )
   }
